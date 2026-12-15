@@ -607,6 +607,26 @@
     }
     function stepHour(delta) { alarmDraft.hour = (alarmDraft.hour + delta + 24) % 24; renderAlarmModal(); }
     function stepMinute(delta) { alarmDraft.minute = (alarmDraft.minute + delta + 60) % 60; renderAlarmModal(); }
+    let wheelStartY = 0;
+    function onWheelTouchStart(e) {
+      if (e.touches && e.touches.length) wheelStartY = e.touches[0].clientY;
+    }
+    function onWheelTouchMove(e, type) {
+      if (!e.touches || !e.touches.length) return;
+      e.preventDefault();
+      const y = e.touches[0].clientY;
+      const diff = wheelStartY - y;
+      if (Math.abs(diff) >= 22) {
+        const steps = Math.trunc(diff / 22);
+        wheelStartY = y;
+        if (type === 'hour') stepHour(steps); else stepMinute(steps);
+      }
+    }
+    function onWheelScroll(e, type) {
+      e.preventDefault();
+      const dir = e.deltaY > 0 ? 1 : -1;
+      if (type === 'hour') stepHour(dir); else stepMinute(dir);
+    }
     function toggleDraftDay(day) {
       alarmDraft.repeatMode = 'custom';
       const idx = alarmDraft.customDays.indexOf(day);
@@ -666,14 +686,14 @@
       box.innerHTML = `
         <div class="text-center space-y-0.5"><div class="text-sm font-bold">${d.id ? 'Sửa báo thức' : 'Thêm báo thức'}</div><div class="text-[11px] text-slate-400">${getCountdownText(d.hour, d.minute)}</div></div>
         <div class="grid grid-cols-2 gap-4 py-2 text-center select-none">
-          <div class="space-y-1"><div class="text-[11px] text-slate-400 font-semibold">Giờ</div>
+          <div class="space-y-1 touch-none" ontouchstart="onWheelTouchStart(event)" ontouchmove="onWheelTouchMove(event,'hour')" onwheel="onWheelScroll(event,'hour')"><div class="text-[11px] text-slate-400 font-semibold">Giờ</div>
             <div onclick="stepHour(-1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(hP2)}</div>
             <div onclick="stepHour(-1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(hP1)}</div>
             <div class="text-2xl font-bold py-1 rounded-xl bg-slate-950 border border-slate-700 tabular-nums">${pad(d.hour)}</div>
             <div onclick="stepHour(1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(hN1)}</div>
             <div onclick="stepHour(1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(hN2)}</div>
           </div>
-          <div class="space-y-1"><div class="text-[11px] text-slate-400 font-semibold">Phút</div>
+          <div class="space-y-1 touch-none" ontouchstart="onWheelTouchStart(event)" ontouchmove="onWheelTouchMove(event,'minute')" onwheel="onWheelScroll(event,'minute')"><div class="text-[11px] text-slate-400 font-semibold">Phút</div>
             <div onclick="stepMinute(-1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(mP2)}</div>
             <div onclick="stepMinute(-1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(mP1)}</div>
             <div class="text-2xl font-bold py-1 rounded-xl bg-slate-950 border border-slate-700 tabular-nums">${pad(d.minute)}</div>
