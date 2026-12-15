@@ -54,9 +54,9 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setAllowFileAccess(true);
         ws.setAllowContentAccess(true);
-        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
-        final String liveUrl = "https://hantrungdungkts-cloud.github.io/LichVietAI/";
+        final String liveUrl = "https://hantrungdungkts-cloud.github.io/LichVietAI/?t=" + System.currentTimeMillis();
         final String fallbackUrl = "file:///android_asset/www/index.html";
 
         webView.setWebViewClient(new WebViewClient() {
