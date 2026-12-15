@@ -8,8 +8,11 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -32,6 +35,18 @@ public class MainActivity extends Activity {
         }
 
         webView = new WebView(this);
+        webView.setBackgroundColor(0xFF020617);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            webView.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets sys = insets.getInsets(WindowInsets.Type.systemBars());
+                v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        } else {
+            webView.setFitsSystemWindows(true);
+        }
+        getWindow().setStatusBarColor(0xFF020617);
+        getWindow().setNavigationBarColor(0xFF0F172A);
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);

@@ -17,18 +17,6 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col max-w-md mx-auto bg-slate-950 border-x border-slate-800">
-  <!-- Top Bar -->
-  <header class="px-4 py-3 bg-slate-900/90 backdrop-blur border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
-    <div class="flex items-center gap-2">
-      <span class="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-sm font-bold">📅</span>
-      <div>
-        <div class="text-sm font-bold leading-tight">Lịch Việt AI</div>
-        <div id="sync-status" class="text-[11px] text-slate-400">Lưu cục bộ</div>
-      </div>
-    </div>
-    <div id="live-clock" class="text-sm font-mono font-semibold text-blue-400 tabular-nums">--:--</div>
-  </header>
-
   <!-- Ringing Banner -->
   <div id="ring-banner" class="hidden bg-amber-500/20 border-b border-amber-500/40 px-4 py-2.5 flex items-center justify-between gap-2">
     <div class="min-w-0">
@@ -42,7 +30,7 @@
   </div>
 
   <!-- Main Content -->
-  <main id="app-content" class="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3 pb-24"></main>
+  <main id="app-content" class="flex-1 overflow-y-auto no-scrollbar p-3.5 pt-4 space-y-3 pb-24"></main>
 
   <!-- Bottom Navigation -->
   <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-slate-900/95 backdrop-blur border-t border-slate-800 px-2 py-2 grid grid-cols-4 gap-1 z-20">
@@ -270,7 +258,8 @@
     setInterval(() => {
       const d = new Date();
       const hhmm = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-      document.getElementById('live-clock').textContent = `${hhmm}:${String(d.getSeconds()).padStart(2,'0')}`;
+      const clk = document.getElementById('live-clock');
+      if (clk) clk.textContent = `${hhmm}:${String(d.getSeconds()).padStart(2,'0')}`;
       if (d.getSeconds() === 0 && lastTriggeredMin !== hhmm) {
         lastTriggeredMin = hhmm;
         const match = state.alarms.find(a => a.enabled && a.time === hhmm);
@@ -404,7 +393,8 @@
     function switchTab(t) { state.activeTab = t; saveState(); render(); }
     function render() {
       const connCount = state.googleAccounts.filter(a => a.connected).length;
-      document.getElementById('sync-status').textContent = connCount ? `Đã liên kết ${connCount}/3 Google` : 'Lưu cục bộ (Offline Ready)';
+      const ss = document.getElementById('sync-status');
+      if (ss) ss.textContent = connCount ? `Đã liên kết ${connCount}/3 Google` : 'Lưu cục bộ (Offline Ready)';
       document.querySelectorAll('.nav-btn').forEach(b => {
         const active = b.dataset.tab === state.activeTab;
         b.className = `nav-btn flex flex-col items-center py-1 rounded-xl text-xs ${active ? 'bg-blue-600/20 text-blue-400 font-semibold' : 'text-slate-400'}`;
