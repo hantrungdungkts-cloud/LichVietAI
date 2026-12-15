@@ -462,17 +462,28 @@
 
     function renderAlarms(el) {
       el.innerHTML = `
-        <div class="flex justify-between items-center"><div class="text-base font-bold">Báo thức</div><button onclick="openAddAlarm()" class="px-3 py-1.5 rounded-xl bg-blue-600 text-xs font-semibold">+ Thêm</button></div>
+        <div class="flex justify-between items-center"><div class="text-base font-bold">Báo thức</div><button onclick="openAddAlarm()" class="px-3 py-1.5 rounded-xl bg-lime-500 text-slate-950 text-xs font-bold">+ Thêm</button></div>
         <div class="space-y-2.5">${state.alarms.map(a => `
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex justify-between items-center">
-            <div>
-              <div class="text-2xl font-bold tabular-nums ${a.enabled ? '' : 'opacity-40'}">${a.time}</div>
-              <div class="text-xs text-slate-300">${a.label}</div>
-              <button onclick="triggerRing('${a.label.replace(/'/g,"\\'")}', '${a.time}')" class="text-[11px] text-blue-400 mt-1">🔔 Thử chuông</button>
+          <div onclick="openAlarmEditor(${a.id})" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2 cursor-pointer">
+            <div class="flex justify-between items-center">
+              <div>
+                <div class="text-2xl font-bold tabular-nums ${a.enabled ? '' : 'opacity-40'}">${a.time}</div>
+                <div class="text-xs text-slate-300">${a.label}</div>
+              </div>
+              <button onclick="event.stopPropagation(); a=state.alarms.find(x=>x.id===${a.id});a.enabled=!a.enabled;saveState();render()" class="w-11 h-6 rounded-full relative ${a.enabled ? 'bg-lime-500' : 'bg-slate-700'}">
+                <span class="w-5 h-5 rounded-full bg-white absolute top-0.5 ${a.enabled ? 'left-5.5' : 'left-0.5'}"></span>
+              </button>
             </div>
-            <button onclick="a=state.alarms.find(x=>x.id===${a.id});a.enabled=!a.enabled;saveState();render()" class="w-11 h-6 rounded-full relative ${a.enabled ? 'bg-emerald-500' : 'bg-slate-700'}">
-              <span class="w-5 h-5 rounded-full bg-white absolute top-0.5 ${a.enabled ? 'left-5.5' : 'left-0.5'}"></span>
-            </button>
+            <div class="flex items-center justify-between pt-1 border-t border-slate-800">
+              <div class="flex flex-wrap gap-1">
+                ${(a.days || ['Hàng ngày']).map(d => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">${d}</span>`).join('')}
+                ${a.skipHolidays ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400">Nghỉ lễ</span>` : ''}
+              </div>
+              <div class="flex items-center gap-3">
+                <button onclick="event.stopPropagation(); triggerRing('${a.label.replace(/'/g,"\\'")}', '${a.time}')" class="text-[11px] text-lime-400 font-semibold">🔔 Thử</button>
+                <button onclick="event.stopPropagation(); state.alarms=state.alarms.filter(x=>x.id!==${a.id});saveState();render()" class="text-[11px] text-slate-500">Xóa</button>
+              </div>
+            </div>
           </div>`).join('')}</div>`;
     }
 
@@ -540,11 +551,146 @@
       state.events.push({ id: Date.now(), date: state.selectedDate, time: tm, title: t, source: 'local', done: false });
       saveState(); render();
     }
-    function openAddAlarm() {
-      const tm = prompt('Giờ báo thức (VD 06:30):', '06:30'); if (!tm) return;
-      const lb = prompt('Nhãn báo thức:', 'Báo thức') || 'Báo thức';
-      state.alarms.unshift({ id: Date.now(), time: tm, label: lb, days: ['Hàng ngày'], enabled: true });
-      saveState(); render();
+    let alarmDraft = null;
+    function openAddAlarm() { openAlarmEditor(null); }
+    function openAlarmEditor(id) {
+      const existing = id ? state.alarms.find(a => a.id === id) : null;
+      const [h, m] = existing ? existing.time.split(':').map(Number) : [6, 40];
+      let repeatMode = 'custom';
+      if (!existing || (existing.days && existing.days.includes('Hàng ngày'))) repeatMode = 'daily';
+      else if (existing.days && existing.days.includes('Một lần')) repeatMode = 'once';
+      else if (existing.days && existing.days.join(',') === 'T2,T3,T4,T5,T6') repeatMode = 'weekdays';
+      else if (existing.days && existing.days.some(d => d.startsWith('Ca:'))) repeatMode = 'shift';
+
+      alarmDraft = {
+        id: existing ? existing.id : null,
+        hour: h, minute: m,
+        label: existing ? existing.label : 'Báo thức',
+        repeatMode,
+        customDays: existing && repeatMode === 'custom' ? [...existing.days] : ['T2','T3','T4','T5','T6'],
+        shiftWork: existing && existing.shiftWork ? existing.shiftWork : 2,
+        shiftOff: existing && existing.shiftOff ? existing.shiftOff : 1,
+        snoozeMin: existing && existing.snoozeMin ? existing.snoozeMin : 5,
+        vibrate: existing ? existing.vibrate !== false : true,
+        skipHolidays: existing ? !!existing.skipHolidays : false,
+        view: 'main'
+      };
+      renderAlarmModal();
+    }
+    function getCountdownText(h, m) {
+      const n = new Date(), t = new Date();
+      t.setHours(h, m, 0, 0);
+      if (t <= n) t.setDate(t.getDate() + 1);
+      const dm = Math.round((t - n) / 60000);
+      return `Báo thức sau ${Math.floor(dm / 60)} giờ ${dm % 60} phút`;
+    }
+    function formatRepeatSummary(d) {
+      if (d.repeatMode === 'once') return 'Một lần';
+      if (d.repeatMode === 'daily') return 'Hàng ngày';
+      if (d.repeatMode === 'weekdays') return 'Thứ hai đến Thứ sáu';
+      if (d.repeatMode === 'shift') return `Ca: ${d.shiftWork} làm / ${d.shiftOff} nghỉ`;
+      return d.customDays.length ? d.customDays.join(', ') : 'Một lần';
+    }
+    function stepHour(delta) { alarmDraft.hour = (alarmDraft.hour + delta + 24) % 24; renderAlarmModal(); }
+    function stepMinute(delta) { alarmDraft.minute = (alarmDraft.minute + delta + 60) % 60; renderAlarmModal(); }
+    function toggleDraftDay(day) {
+      alarmDraft.repeatMode = 'custom';
+      const idx = alarmDraft.customDays.indexOf(day);
+      if (idx >= 0) alarmDraft.customDays.splice(idx, 1); else alarmDraft.customDays.push(day);
+      renderAlarmModal();
+    }
+    function closeAlarmModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
+    function renderAlarmModal() {
+      const overlay = document.getElementById('modal-overlay'), box = document.getElementById('modal-box');
+      overlay.classList.remove('hidden');
+      const d = alarmDraft, pad = n => String(n).padStart(2, '0');
+      if (d.view === 'repeat') {
+        const opts = [{ id: 'once', label: 'Một lần' }, { id: 'daily', label: 'Hàng ngày' }, { id: 'weekdays', label: 'Thứ hai đến Thứ sáu' }];
+        box.innerHTML = `
+          <div class="flex items-center gap-2 pb-1 border-b border-slate-800">
+            <button onclick="alarmDraft.view='main'; renderAlarmModal()" class="text-lg px-1.5">‹</button>
+            <div class="text-sm font-bold text-lime-400">Lặp lại</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl divide-y divide-slate-800">
+            ${opts.map(o => `<button onclick="alarmDraft.repeatMode='${o.id}'; alarmDraft.view='main'; renderAlarmModal()" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs text-left"><span class="${d.repeatMode === o.id ? 'text-lime-400 font-semibold' : ''}">${o.label}</span>${d.repeatMode === o.id ? '<span class="text-lime-400 font-bold">✓</span>' : ''}</button>`).join('')}
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <button onclick="alarmDraft.repeatMode='shift'; renderAlarmModal()" class="text-xs font-semibold ${d.repeatMode==='shift' ? 'text-lime-400' : ''}">Báo thức ca làm việc</button>
+              <span class="text-[11px] text-slate-400">${d.repeatMode==='shift' ? '✓ Đang chọn' : 'Theo chu kỳ'}</span>
+            </div>
+            ${d.repeatMode === 'shift' ? `<div class="grid grid-cols-2 gap-2 text-xs pt-1"><label class="space-y-1"><span class="text-[11px] text-slate-400">Số ngày làm</span><input type="number" min="1" max="14" value="${d.shiftWork}" onchange="alarmDraft.shiftWork=Math.max(1,+this.value||1)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" /></label><label class="space-y-1"><span class="text-[11px] text-slate-400">Số ngày nghỉ</span><input type="number" min="1" max="14" value="${d.shiftOff}" onchange="alarmDraft.shiftOff=Math.max(1,+this.value||1)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" /></label></div>` : ''}
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2">
+            <button onclick="alarmDraft.repeatMode='custom'; renderAlarmModal()" class="text-xs font-semibold ${d.repeatMode==='custom' ? 'text-lime-400' : ''}">Tùy chỉnh</button>
+            <div class="flex justify-between gap-1">${['T2','T3','T4','T5','T6','T7','CN'].map(day => {
+              const act = d.repeatMode === 'custom' && d.customDays.includes(day);
+              return `<button onclick="toggleDraftDay('${day}')" class="w-8 h-8 rounded-full text-[11px] font-semibold border ${act ? 'bg-lime-500 border-lime-500 text-slate-950' : 'bg-slate-900 border-slate-700'}">${day}</button>`;
+            }).join('')}</div>
+          </div>
+          <button onclick="alarmDraft.view='main'; renderAlarmModal()" class="w-full py-2 rounded-xl bg-lime-500 text-slate-950 text-xs font-bold">Xác nhận</button>`;
+        return;
+      }
+      if (d.view === 'extra') {
+        box.innerHTML = `
+          <div class="flex items-center gap-2 pb-1 border-b border-slate-800">
+            <button onclick="alarmDraft.view='main'; renderAlarmModal()" class="text-lg px-1.5">‹</button>
+            <div class="text-sm font-bold">Cài đặt bổ sung</div>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <label class="block space-y-1"><span class="text-[11px] text-slate-400">Nhãn báo thức</span><input type="text" value="${d.label}" oninput="alarmDraft.label=this.value" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs" /></label>
+            <div class="flex items-center justify-between py-1"><span>Lặp lại</span><button onclick="alarmDraft.view='repeat'; renderAlarmModal()" class="text-lime-400 font-semibold">${formatRepeatSummary(d)} ›</button></div>
+            <div class="flex items-center justify-between py-1"><span>Báo lại sau</span><select onchange="alarmDraft.snoozeMin=+this.value" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">${[5,10,15,30].map(v => `<option value="${v}" ${d.snoozeMin===v?'selected':''}>${v} phút</option>`).join('')}</select></div>
+            <label class="flex items-center justify-between py-1"><span>Rung khi báo thức</span><input type="checkbox" ${d.vibrate?'checked':''} onchange="alarmDraft.vibrate=this.checked" class="accent-lime-500" /></label>
+            <label class="flex items-center justify-between py-1"><span>Tự động bỏ qua ngày lễ VN</span><input type="checkbox" ${d.skipHolidays?'checked':''} onchange="alarmDraft.skipHolidays=this.checked" class="accent-lime-500" /></label>
+          </div>
+          <button onclick="alarmDraft.view='main'; renderAlarmModal()" class="w-full py-2 rounded-xl bg-lime-500 text-slate-950 text-xs font-bold">Xong</button>`;
+        return;
+      }
+      const hP2 = (d.hour + 22) % 24, hP1 = (d.hour + 23) % 24, hN1 = (d.hour + 1) % 24, hN2 = (d.hour + 2) % 24;
+      const mP2 = (d.minute + 58) % 60, mP1 = (d.minute + 59) % 60, mN1 = (d.minute + 1) % 60, mN2 = (d.minute + 2) % 60;
+      box.innerHTML = `
+        <div class="text-center space-y-0.5"><div class="text-sm font-bold">${d.id ? 'Sửa báo thức' : 'Thêm báo thức'}</div><div class="text-[11px] text-slate-400">${getCountdownText(d.hour, d.minute)}</div></div>
+        <div class="grid grid-cols-2 gap-4 py-2 text-center select-none">
+          <div class="space-y-1"><div class="text-[11px] text-slate-400 font-semibold">Giờ</div>
+            <div onclick="stepHour(-1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(hP2)}</div>
+            <div onclick="stepHour(-1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(hP1)}</div>
+            <div class="text-2xl font-bold py-1 rounded-xl bg-slate-950 border border-slate-700 tabular-nums">${pad(d.hour)}</div>
+            <div onclick="stepHour(1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(hN1)}</div>
+            <div onclick="stepHour(1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(hN2)}</div>
+          </div>
+          <div class="space-y-1"><div class="text-[11px] text-slate-400 font-semibold">Phút</div>
+            <div onclick="stepMinute(-1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(mP2)}</div>
+            <div onclick="stepMinute(-1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(mP1)}</div>
+            <div class="text-2xl font-bold py-1 rounded-xl bg-slate-950 border border-slate-700 tabular-nums">${pad(d.minute)}</div>
+            <div onclick="stepMinute(1)" class="text-base opacity-50 cursor-pointer tabular-nums">${pad(mN1)}</div>
+            <div onclick="stepMinute(1)" class="text-sm opacity-25 cursor-pointer tabular-nums">${pad(mN2)}</div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between px-1 text-xs border-t border-slate-800 pt-2">
+          <span class="text-slate-400">Lặp lại:</span>
+          <button onclick="alarmDraft.view='repeat'; renderAlarmModal()" class="text-lime-400 font-semibold">${formatRepeatSummary(d)} ›</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="alarmDraft.view='extra'; renderAlarmModal()" class="py-2.5 rounded-xl bg-lime-500/15 text-lime-400 text-xs font-semibold">Cài đặt bổ sung</button>
+          <button onclick="saveAlarmModal()" class="py-2.5 rounded-xl bg-lime-500 text-slate-950 text-xs font-bold">Hoàn tất</button>
+        </div>
+        <button onclick="closeAlarmModal()" class="w-full py-1 text-[11px] text-slate-500">Hủy</button>`;
+    }
+    function saveAlarmModal() {
+      const d = alarmDraft, time = `${String(d.hour).padStart(2,'0')}:${String(d.minute).padStart(2,'0')}`;
+      let days = ['Một lần'];
+      if (d.repeatMode === 'daily') days = ['Hàng ngày'];
+      else if (d.repeatMode === 'weekdays') days = ['T2','T3','T4','T5','T6'];
+      else if (d.repeatMode === 'shift') days = [`Ca: ${d.shiftWork}L-${d.shiftOff}N`];
+      else if (d.repeatMode === 'custom' && d.customDays.length) days = [...d.customDays];
+      if (d.id) {
+        const ex = state.alarms.find(a => a.id === d.id);
+        if (ex) Object.assign(ex, { time, label: d.label, days, enabled: true, shiftWork: d.shiftWork, shiftOff: d.shiftOff, snoozeMin: d.snoozeMin, vibrate: d.vibrate, skipHolidays: d.skipHolidays });
+      } else {
+        state.alarms.unshift({ id: Date.now(), time, label: d.label, days, enabled: true, shiftWork: d.shiftWork, shiftOff: d.shiftOff, snoozeMin: d.snoozeMin, vibrate: d.vibrate, skipHolidays: d.skipHolidays });
+      }
+      closeAlarmModal(); saveState(); render();
     }
 
     render();
