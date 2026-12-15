@@ -233,6 +233,10 @@
     }
 
     async function requestNotifPermission() {
+      if (window.AndroidBridge) {
+        alert('✅ App Android đang dùng Thông báo & Báo thức Native (AlarmManager), hoạt động ngay cả khi tắt màn hình!');
+        return;
+      }
       if (!('Notification' in window)) {
         alert('Trình duyệt này không hỗ trợ Notification API.');
         return;
@@ -453,10 +457,16 @@
           ${hols.length ? `<div class="flex flex-wrap gap-1 pt-1">${hols.map(h => `<span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400">🎉 ${h.name}</span>`).join('')}</div>` : ''}
         </div>
         <div class="space-y-2">
-          ${evs.map(e => `<div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex justify-between items-center">
-            <div><div class="text-xs font-semibold">${e.title}</div><div class="text-[11px] text-slate-400">${e.time} • ${e.source === 'google' ? 'Google Calendar' : 'Cục bộ'}</div></div>
-            <button onclick="state.events=state.events.filter(x=>x.id!==${JSON.stringify(e.id)});saveState();render()" class="text-xs text-slate-500">✕</button>
-          </div>`).join('') || '<div class="text-xs text-slate-500 text-center py-3">Chưa có lịch hẹn.</div>'}
+          ${evs.map(e => {
+            const dCompact = e.date.replace(/-/g, '');
+            const tCompact = (e.time || '08:00').replace(':', '') + '00';
+            const gcalLink = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${dCompact}T${tCompact}/${dCompact}T${tCompact}`;
+            return `<div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex justify-between items-center gap-2">
+            <div class="min-w-0 flex-1"><div class="text-xs font-semibold truncate">${e.title}</div><div class="text-[11px] text-slate-400">${e.time} • ${e.source === 'google' ? 'Google Calendar' : 'Cục bộ'}</div></div>
+            <a href="${gcalLink}" target="_blank" class="px-2 py-1 rounded-lg bg-blue-600/20 text-blue-400 text-[10px] font-semibold shrink-0">+ Google</a>
+            <button onclick="state.events=state.events.filter(x=>x.id!==${JSON.stringify(e.id)});saveState();render()" class="text-xs text-slate-500 px-1">✕</button>
+          </div>`;
+          }).join('') || '<div class="text-xs text-slate-500 text-center py-3">Chưa có lịch hẹn.</div>'}
         </div>`;
     }
 
@@ -498,23 +508,27 @@
     }
 
     function renderSettings(el) {
-      const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
+      const isNative = !!window.AndroidBridge;
+      const notifPerm = isNative ? 'native' : (('Notification' in window) ? Notification.permission : 'unsupported');
       el.innerHTML = `
         <div class="text-base font-bold">Thông báo & 3 Tài khoản Google</div>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs font-bold">Thông báo trên điện thoại</div>
-              <div class="text-[11px] text-slate-400">Trạng thái: ${notifPerm === 'granted' ? 'Đã cấp quyền' : notifPerm === 'denied' ? 'Bị chặn' : 'Chưa bật'}</div>
+              <div class="text-[11px] text-slate-400">Trạng thái: ${notifPerm === 'native' ? '✅ Đang dùng Native Android' : notifPerm === 'granted' ? 'Đã cấp quyền' : notifPerm === 'denied' ? 'Bị chặn' : 'Chưa bật'}</div>
             </div>
-            <button onclick="requestNotifPermission()" class="px-3 py-1.5 rounded-xl bg-blue-600 text-xs font-semibold">Bật thông báo</button>
+            <button onclick="requestNotifPermission()" class="px-3 py-1.5 rounded-xl bg-blue-600 text-xs font-semibold">${isNative ? 'Kiểm tra' : 'Bật thông báo'}</button>
           </div>
           <div class="text-[11px] text-amber-300/90 leading-relaxed">
-            Lưu ý: Khi đóng app PWA hoàn toàn, trình duyệt điện thoại sẽ tạm dừng báo thức nội bộ. Đẩy lịch lên Google Calendar giúp app Lịch trên điện thoại tự đổ chuông/nhắc nhở 100% đúng giờ.
+            Mẹo nhanh: Bấm nút <strong>+ Google</strong> ở mỗi lịch hẹn để đẩy thẳng vào app Google Calendar trên điện thoại (chọn 1 trong 3 Gmail) mà không cần nhập Client ID.
           </div>
         </div>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
-          <div class="text-xs font-bold">Google OAuth2 Client ID</div>
+          <div class="text-xs font-bold">Đồng bộ tự động (cần Google OAuth2 Client ID)</div>
+          <div class="text-[11px] text-slate-400 leading-relaxed">
+            Lấy miễn phí tại <em>console.cloud.google.com</em> → APIs & Services → Credentials → OAuth Client ID (Web), thêm origin <code>https://hantrungdungkts-cloud.github.io</code>.
+          </div>
           <input id="gcal-client-id" type="text" value="${state.googleClientId || ''}" placeholder="xxx.apps.googleusercontent.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs" />
           <div class="space-y-2 pt-1">
             ${state.googleAccounts.map(acc => `
