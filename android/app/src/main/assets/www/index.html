@@ -18,14 +18,14 @@
 </head>
 <body class="min-h-screen flex flex-col max-w-md mx-auto bg-slate-950 border-x border-slate-800">
   <!-- Ringing Banner -->
-  <div id="ring-banner" class="hidden bg-amber-500/20 border-b border-amber-500/40 px-4 py-2.5 flex items-center justify-between gap-2">
+  <div id="ring-banner" style="padding-top: max(env(safe-area-inset-top, 0px), 44px);" class="hidden bg-amber-500/20 border-b border-amber-500/40 px-4 pb-3 flex items-center justify-between gap-2 z-30">
     <div class="min-w-0">
       <div id="ring-title" class="text-xs font-bold text-amber-300 truncate">⏰ Đang reo báo thức!</div>
       <div class="text-[11px] text-amber-200/80">Nhấn Tắt hoặc Báo lại 5 phút</div>
     </div>
-    <div class="flex gap-1.5 shrink-0">
-      <button onclick="snoozeAlarm()" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 border border-slate-700">Báo lại</button>
-      <button onclick="stopAlarm()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-600 text-white">Tắt</button>
+    <div class="flex gap-2 shrink-0">
+      <button onclick="snoozeAlarm()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 border border-slate-700">Báo lại</button>
+      <button onclick="stopAlarm()" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white">Tắt</button>
     </div>
   </div>
 
@@ -251,12 +251,22 @@
     function triggerRing(label, time) {
       document.getElementById('ring-banner').classList.remove('hidden');
       document.getElementById('ring-title').textContent = `⏰ ${time} — ${label}`;
-      sendPhoneNotification(`⏰ Báo thức ${time}`, label);
+      if (window.AndroidBridge && window.AndroidBridge.testAlarmNotification) {
+        window.AndroidBridge.testAlarmNotification(`⏰ ${time}`, label);
+      } else {
+        sendPhoneNotification(`⏰ Báo thức ${time}`, label);
+      }
       playChime();
       clearInterval(ringInterval);
       ringInterval = setInterval(playChime, 2200);
     }
-    function stopAlarm() { clearInterval(ringInterval); document.getElementById('ring-banner').classList.add('hidden'); }
+    function stopAlarm() {
+      clearInterval(ringInterval);
+      document.getElementById('ring-banner').classList.add('hidden');
+      if (window.AndroidBridge && window.AndroidBridge.stopRinging) {
+        window.AndroidBridge.stopRinging();
+      }
+    }
     function snoozeAlarm() { stopAlarm(); }
 
     setInterval(() => {

@@ -125,5 +125,20 @@ public class MainActivity extends Activity {
             );
             if (am != null) am.cancel(pi);
         }
+
+        @JavascriptInterface
+        public void testAlarmNotification(String title, String body) {
+            Intent intent = new Intent(ctx, AlarmReceiver.class);
+            intent.putExtra("title", title);
+            intent.putExtra("body", body);
+            ctx.sendBroadcast(intent);
+        }
+
+        @JavascriptInterface
+        public void stopRinging() {
+            Intent intent = new Intent(ctx, AlarmReceiver.class);
+            intent.setAction(AlarmReceiver.ACTION_DISMISS);
+            ctx.sendBroadcast(intent);
+        }
     }
 }
